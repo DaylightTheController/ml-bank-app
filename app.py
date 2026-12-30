@@ -1,8 +1,3 @@
-"""
-Ứng dụng web: Dự đoán khả năng khách hàng đăng ký tiền gửi (Bank Marketing).
-Chạy cục bộ:  streamlit run app.py
-Các mô hình và cấu hình được lấy đúng như trong run_all.py và báo cáo.
-"""
 import os
 
 import numpy as np
@@ -20,7 +15,6 @@ DATA = os.path.join(BASE, "data", "bank-full.csv")
 RESULTS = os.path.join(BASE, "results")
 SEED = 42
 
-# Cấu hình tốt nhất theo ROC-AUC trên validation (khớp với báo cáo)
 CONFIGS = {
     "Hồi quy logistic (tự cài)": (LogisticRegressionScratch, dict(lr=0.5, l2=1e-3, n_iter=1500)),
     "Cây quyết định (tự cài)": (DecisionTreeScratch, dict(max_depth=10, min_samples_leaf=20, random_state=SEED)),
@@ -30,18 +24,16 @@ CONFIGS = {
                                           learning_rate_init=1e-3, early_stopping=True, n_iter_no_change=10,
                                           random_state=SEED)),
 }
-MODEL_KEY = {  # tên trong bảng kết quả -> tên hiển thị
+MODEL_KEY = {
     "Logistic (scratch)": "Hồi quy logistic (tự cài)",
     "Decision Tree (scratch)": "Cây quyết định (tự cài)",
     "Random Forest (scratch)": "Rừng ngẫu nhiên (tự cài)",
     "MLP / Deep Learning": "MLP (học sâu)",
 }
 
-
 def _proba(model, X):
     p = model.predict_proba(X)
     return p if p.ndim == 1 else p[:, 1]
-
 
 @st.cache_resource(show_spinner="Đang huấn luyện các mô hình (lần đầu khoảng 10–20 giây)...")
 def train_all():
@@ -73,16 +65,13 @@ def train_all():
         "models": models, "thresholds": thresholds, "y": y,
     }
 
-
 def encode_customer(bundle, customer):
-    """Ghép một khách hàng mới vào dữ liệu gốc để mã hóa one-hot giống hệt lúc huấn luyện."""
     row = pd.DataFrame([customer])
     full = pd.concat([bundle["raw"], row], ignore_index=True)
     X_full = pd.get_dummies(full, drop_first=True).astype(float)
     X_full = X_full.reindex(columns=bundle["X_df"].columns, fill_value=0.0)
     X_full[bundle["num_cols"]] = bundle["scaler"].transform(X_full[bundle["num_cols"]])
     return X_full.iloc[[-1]].values
-
 
 st.set_page_config(page_title="Dự đoán đăng ký tiền gửi", layout="wide")
 st.title("Dự đoán khả năng khách hàng đăng ký tiền gửi ngân hàng")

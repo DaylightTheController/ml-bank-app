@@ -1,20 +1,8 @@
-"""
-Các thuật toán tự cài đặt bằng numpy (không dùng sklearn.linear_model / tree / ensemble):
-  - LogisticRegressionScratch : hồi quy logistic, tối ưu bằng gradient descent + L2
-  - DecisionTreeScratch       : cây quyết định CART, tiêu chí Gini, tách theo ngưỡng
-  - RandomForestScratch       : rừng ngẫu nhiên = bagging các cây DecisionTreeScratch
-    + lấy ngẫu nhiên căn bậc hai số đặc trưng tại mỗi nút
-"""
 import numpy as np
-
 
 def _sigmoid(z):
     return 1.0 / (1.0 + np.exp(-np.clip(z, -500, 500)))
 
-
-# ---------------------------------------------------------------------------
-# 1. Hồi quy logistic (gradient descent)
-# ---------------------------------------------------------------------------
 class LogisticRegressionScratch:
     def __init__(self, lr=0.1, n_iter=1500, l2=1e-3, tol=1e-8):
         self.lr = lr
@@ -31,8 +19,8 @@ class LogisticRegressionScratch:
         eps = 1e-12
         for _ in range(self.n_iter):
             p_hat = _sigmoid(X @ self.w_ + self.b_)
-            err = p_hat - y                              # đạo hàm của log-loss theo z
-            grad_w = X.T @ err / n + self.l2 * self.w_   # gradient L2
+            err = p_hat - y
+            grad_w = X.T @ err / n + self.l2 * self.w_
             grad_b = err.mean()
             self.w_ -= self.lr * grad_w
             self.b_ -= self.lr * grad_b
@@ -47,13 +35,8 @@ class LogisticRegressionScratch:
     def predict_proba(self, X):
         return _sigmoid(X @ self.w_ + self.b_)
 
-
-# ---------------------------------------------------------------------------
-# 2. Cây quyết định CART (Gini)
-# ---------------------------------------------------------------------------
 class _Node:
     __slots__ = ("is_leaf", "feature", "threshold", "left", "right", "proba")
-
 
 class DecisionTreeScratch:
     def __init__(self, max_depth=5, min_samples_leaf=1, min_samples_split=2,
@@ -61,7 +44,7 @@ class DecisionTreeScratch:
         self.max_depth = max_depth
         self.min_samples_leaf = min_samples_leaf
         self.min_samples_split = min_samples_split
-        self.max_features = max_features      # None = dùng toàn bộ đặc trưng
+        self.max_features = max_features
         self.random_state = random_state
 
     def fit(self, X, y):
@@ -106,17 +89,16 @@ class DecisionTreeScratch:
             x = X[:, f]
             order = np.argsort(x, kind="mergesort")
             xs, ys = x[order], y[order]
-            left_pos = np.cumsum(ys)[:-1]            # số dương bên trái khi tách sau vị trí i
+            left_pos = np.cumsum(ys)[:-1]
             left_n = np.arange(1, n)
             right_n = n - left_n
             right_pos = total_pos - left_pos
-            valid = xs[1:] > xs[:-1]                 # chỉ tách giữa hai giá trị khác nhau
+            valid = xs[1:] > xs[:-1]
             valid &= (left_n >= self.min_samples_leaf) & (right_n >= self.min_samples_leaf)
             if not valid.any():
                 continue
             pl = left_pos / left_n
             pr = right_pos / right_n
-            # Gini có trọng số = (n_L * Gini_L + n_R * Gini_R) / n, với Gini nhị phân = 2p(1-p)
             score = (left_n * 2 * pl * (1 - pl) + right_n * 2 * pr * (1 - pr)) / n
             score = np.where(valid, score, np.inf)
             i = int(np.argmin(score))
@@ -139,10 +121,6 @@ class DecisionTreeScratch:
         self._predict_node(node.left, X, idx[m], out)
         self._predict_node(node.right, X, idx[~m], out)
 
-
-# ---------------------------------------------------------------------------
-# 3. Rừng ngẫu nhiên (bagging + random feature subset)
-# ---------------------------------------------------------------------------
 class RandomForestScratch:
     def __init__(self, n_estimators=50, max_depth=8, min_samples_leaf=10, random_state=42):
         self.n_estimators = n_estimators
@@ -156,7 +134,7 @@ class RandomForestScratch:
         mf = max(1, int(np.sqrt(p)))
         self.trees_ = []
         for _ in range(self.n_estimators):
-            boot = rng.integers(0, n, n)              # lấy mẫu bootstrap có hoàn lại
+            boot = rng.integers(0, n, n)
             tree = DecisionTreeScratch(max_depth=self.max_depth,
                                        min_samples_leaf=self.min_samples_leaf,
                                        max_features=mf,

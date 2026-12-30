@@ -1,16 +1,3 @@
-"""
-Dự đoán khách hàng đăng ký tiền gửi ngân hàng (Bank Marketing - UCI).
-
-Chạy:  python run_all.py --data data/bank-full.csv --out results
-       (thêm --quick để chạy thử nhanh với lưới tham số nhỏ)
-
-Quy trình:
-  1. Tiền xử lý: bỏ cột 'duration' (rò rỉ dữ liệu), one-hot biến phân loại, chuẩn hóa biến số.
-  2. Chia dữ liệu 60% train / 20% validation / 20% test (phân tầng theo nhãn).
-  3. Dò tham số trên validation (chọn theo ROC-AUC) cho từng mô hình.
-  4. Đánh giá mô hình tốt nhất của mỗi loại trên tập test.
-  5. Xuất bảng kết quả và hình minh họa.
-"""
 import argparse
 import itertools
 import os
@@ -35,7 +22,6 @@ from scratch_models import DecisionTreeScratch, LogisticRegressionScratch, Rando
 
 warnings.filterwarnings("ignore")
 
-
 def metrics(y, proba, thr=0.5):
     pred = (proba >= thr).astype(int)
     mse = mean_squared_error(y, proba)
@@ -50,28 +36,22 @@ def metrics(y, proba, thr=0.5):
         "MAE": mean_absolute_error(y, proba),
     }
 
-
 def best_threshold(y, proba):
-    """Ngưỡng quyết định tối đa hóa F1 trên validation (dữ liệu mất cân bằng nên 0.5 thường không tối ưu)."""
     cand = np.unique(np.quantile(proba, np.linspace(0.5, 0.999, 300)))
     f1s = [f1_score(y, (proba >= t).astype(int), zero_division=0) for t in cand]
     return float(cand[int(np.argmax(f1s))])
 
-
 def _positive_proba(model, X):
-    """Xác suất lớp dương; mô hình scratch trả về vector 1 chiều, sklearn trả về ma trận 2 cột."""
     p = model.predict_proba(X)
     return p if p.ndim == 1 else p[:, 1]
 
-
 def load_data(path):
     df = pd.read_csv(path, sep=";")
-    df = df.drop(columns=["duration"])                 # duration chỉ biết sau khi gọi -> rò rỉ
+    df = df.drop(columns=["duration"])
     y = (df.pop("y").astype(str).str.lower() == "yes").astype(int).values
     X = pd.get_dummies(df, drop_first=True).astype(float)
     num_cols = [c for c in df.select_dtypes(include="number").columns]
     return X, y, num_cols
-
 
 def main():
     ap = argparse.ArgumentParser()
@@ -87,12 +67,10 @@ def main():
     X_df, y, num_cols = load_data(args.data)
     print(f"Dữ liệu: {X_df.shape[0]} mẫu, {X_df.shape[1]} đặc trưng sau one-hot, tỉ lệ dương = {y.mean():.3%}")
 
-    # ---- chia 60/20/20 ----
     idx = np.arange(len(y))
     idx_tr, idx_test = train_test_split(idx, test_size=0.2, stratify=y, random_state=args.seed)
     idx_tr, idx_val = train_test_split(idx_tr, test_size=0.25, stratify=y[idx_tr], random_state=args.seed)
 
-    # ---- chuẩn hóa biến số (fit trên train) ----
     scaler = StandardScaler().fit(X_df.iloc[idx_tr][num_cols])
     X = X_df.copy()
     X[num_cols] = scaler.transform(X_df[num_cols])
@@ -100,7 +78,6 @@ def main():
     X_tr, X_val, X_te = X[idx_tr], X[idx_val], X[idx_test]
     y_tr, y_val, y_te = y[idx_tr], y[idx_val], y[idx_test]
 
-    # ---- lưới tham số ----
     if args.quick:
         grids = {
             "Logistic (scratch)": [dict(lr=lr, l2=l2, n_iter=300) for lr, l2 in itertools.product([0.1, 0.5], [0, 1e-2])],
@@ -130,9 +107,8 @@ def main():
         return MLPClassifier(learning_rate_init=1e-3, early_stopping=True, n_iter_no_change=10,
                              random_state=args.seed, **cfg)
 
-    # ---- dò tham số trên validation ----
     tuning_rows = []
-    best = {}      # name -> (val_auc, cfg, threshold)
+    best = {}
     for name, cfgs in grids.items():
         for cfg in cfgs:
             t0 = time.perf_counter()
@@ -151,7 +127,6 @@ def main():
                 best[name] = (m["ROC_AUC"], cfg, thr)
     pd.DataFrame(tuning_rows).to_csv(os.path.join(args.out, "tuning_validation.csv"), index=False)
 
-    # ---- đánh giá trên test với cấu hình tốt nhất (ngưỡng lấy từ validation) ----
     test_rows, probas, thresholds = [], {}, {}
     dummy = DummyClassifier(strategy="most_frequent").fit(X_tr, y_tr)
     probas["Baseline (đoán lớp đa số)"] = dummy.predict_proba(X_te)[:, 1]
@@ -174,7 +149,6 @@ def main():
     print(test_df[["Model", "Accuracy", "Precision", "Recall", "F1", "ROC_AUC", "RMSE", "MAE", "TrainTime_s"]]
           .round(4).to_string(index=False))
 
-    # ---- hình: ROC ----
     plt.figure(figsize=(7, 6))
     for name, p in probas.items():
         fpr, tpr, _ = roc_curve(y_te, p)
@@ -188,7 +162,6 @@ def main():
     plt.savefig(os.path.join(fig_dir, "roc_curves.png"), dpi=130)
     plt.close()
 
-    # ---- hình: ma trận nhầm lẫn ----
     names = [n for n in probas if not n.startswith("Baseline")]
     fig, axes = plt.subplots(1, len(names), figsize=(4.2 * len(names), 4))
     for ax, name in zip(np.atleast_1d(axes), names):
@@ -200,7 +173,6 @@ def main():
     plt.savefig(os.path.join(fig_dir, "confusion_matrices.png"), dpi=130)
     plt.close()
 
-    # ---- hình: so sánh chỉ số ----
     cols = ["Accuracy", "Precision", "Recall", "F1", "ROC_AUC"]
     ax = test_df.set_index("Model")[cols].plot(kind="bar", figsize=(10, 5))
     ax.set_ylim(0, 1.05)
@@ -210,7 +182,6 @@ def main():
     plt.savefig(os.path.join(fig_dir, "metrics_comparison.png"), dpi=130)
     plt.close()
 
-    # ---- hình: giảm chiều PCA 2D ----
     rng = np.random.default_rng(args.seed)
     sub = rng.choice(len(X_te), size=min(3000, len(X_te)), replace=False)
     Z = PCA(n_components=2, random_state=args.seed).fit_transform(X_te[sub])
@@ -227,7 +198,6 @@ def main():
     plt.close()
 
     print(f"\nĐã lưu kết quả vào: {args.out}")
-
 
 if __name__ == "__main__":
     main()
