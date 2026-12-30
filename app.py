@@ -202,20 +202,21 @@ with tab_res:
 
 with tab_fig:
     st.markdown("#### Biểu đồ đánh giá")
-    st.markdown('<p class="note">Bấm vào ảnh để phóng to.</p>', unsafe_allow_html=True)
     figs = [("roc_curves.png", "Đường ROC trên tập test"),
             ("confusion_matrices.png", "Ma trận nhầm lẫn"),
             ("metrics_comparison.png", "So sánh các chỉ số"),
             ("pca_2d.png", "PCA giảm chiều 2D")]
-    IMG_W = 330
+    avail = [(f, t) for f, t in figs if os.path.exists(os.path.join(RESULTS, "figures", f))]
     row = st.columns(2)
-    for i, (fname, title) in enumerate(figs):
-        path = os.path.join(RESULTS, "figures", fname)
+    for i, (fname, title) in enumerate(avail):
         with row[i % 2]:
             st.markdown(f"**{title}**")
-            if os.path.exists(path):
-                st.image(path, width=IMG_W)
-            else:
-                st.info(f"Thiếu {fname}")
-        if i % 2 == 1 and i < len(figs) - 1:
+            st.image(os.path.join(RESULTS, "figures", fname), width="stretch")
+        if i % 2 == 1 and i < len(avail) - 1:
             row = st.columns(2)
+    if avail:
+        st.divider()
+        st.markdown("##### 🔍 Xem phóng to")
+        pick = st.selectbox("Chọn một biểu đồ để xem lớn", [t for _, t in avail])
+        fsel = {t: f for f, t in avail}[pick]
+        st.image(os.path.join(RESULTS, "figures", fsel), width="stretch")
